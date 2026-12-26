@@ -6,6 +6,7 @@ import pandas as pd
 
 def find_csv() -> Path:
     for p in [
+        Path.home() / "datos_backtest" / "operaciones_backtest_turbo.csv",
         Path("operaciones_backtest_turbo.csv"),
         Path.home() / "operaciones_backtest_turbo.csv",
         Path("/sdcard/Download/operaciones_backtest_turbo.csv"),
