@@ -211,13 +211,13 @@ def monte_carlo_variante(
         worst_dd = 0.0
         alcanzo = False
 
-        n_dias = len(conteos)
+        n_dias = min(len(conteos), 30)
         for idx_d in range(1, n_dias + 1):
             if muestra_r is not None:
                 r_dia = float(rng.choice(muestra_r))
                 if usar_vwap and r_dia < 0 and rng.random() < 0.12:
                     r_dia *= 0.75
-                acum = r_dia * r_usd
+                acum = min(r_dia * r_usd, tope_usd)
             else:
                 n_t = int(conteos[idx_d - 1])
                 acum = 0.0
