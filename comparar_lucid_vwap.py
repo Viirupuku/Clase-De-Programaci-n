@@ -200,6 +200,7 @@ def monte_carlo_variante(
     p_win = emp["p_win"] if emp["p_win"] is not None else (0.44 if usar_vwap else 0.42)
 
     aprobadas = 0
+    sobrevivieron_eod = 0
     dias_meta = []
     pnls_finales = []
     dds_peores = []
@@ -247,6 +248,8 @@ def monte_carlo_variante(
 
         if alcanzo:
             aprobadas += 1
+        if worst_dd > -1000.0:
+            sobrevivieron_eod += 1
         pnls_finales.append(eq)
         dds_peores.append(worst_dd)
 
@@ -254,6 +257,7 @@ def monte_carlo_variante(
         "variante": perfil.get("variante", "Base_SESGO_ATR_sin_VWAP"),
         "sims": n_sims,
         "pass_rate_pct": round(100.0 * aprobadas / n_sims, 1),
+        "supervivencia_eod_pct": round(100.0 * sobrevivieron_eod / n_sims, 1),
         "mediana_dias_meta": round(float(np.median(dias_meta)), 1) if dias_meta else -1.0,
         "pnl_p50": round(float(np.percentile(pnls_finales, 50)), 2),
         "pnl_p10": round(float(np.percentile(pnls_finales, 10)), 2),
