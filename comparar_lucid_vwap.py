@@ -119,6 +119,38 @@ def auditar_exness_cent(csv_path: str) -> pd.DataFrame:
     return ex
 
 
+
+def cargar_distribucion_empirica(base_dir: Path) -> dict:
+    aud_csv = base_dir / "auditoria_lucid_2r.csv"
+    if not aud_csv.exists():
+        return {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
+
+    aud = pd.read_csv(aud_csv)
+    cols = {c.lower(): c for c in aud.columns}
+    col_r = cols.get("r_neto") or cols.get("resultado_r") or cols.get("r") or cols.get("pnl_r")
+    col_fecha = cols.get("fecha_ny") or cols.get("fecha") or cols.get("date")
+
+    if not col_r:
+        return {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
+
+    valores_r = pd.to_numeric(aud[col_r], errors="coerce").dropna().to_numpy(dtype=float)
+    if len(valores_r) < 10:
+        return {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
+
+    p_win = float(np.mean(valores_r > 0))
+    conteos_dias = None
+    if col_fecha:
+        g = aud.groupby(col_fecha)[col_r].count().clip(lower=1, upper=6).to_numpy(dtype=int)
+        if len(g) >= 5:
+            conteos_dias = g
+
+    return {
+        "fuente": "auditoria_lucid_2r.csv",
+        "p_win": p_win,
+        "muestra_r": valores_r,
+        "conteos_dias": conteos_dias,
+    }
+
 def monte_carlo_variante(
     df: pd.DataFrame,
     perfil: dict,
@@ -150,7 +182,11 @@ def monte_carlo_variante(
         conteos_diarios.append(min(4, max(1, n_senales // 6)))
 
     conteos = np.array(conteos_diarios if conteos_diarios else [2] * 30, dtype=int)
-    p_win = 0.44 if usar_vwap else 0.42
+    emp = perfil.get("_empirica") or {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
+    if emp["conteos_dias"] is not None:
+        conteos = emp["conteos_dias"]
+    muestra_r = emp["muestra_r"]
+    p_win = emp["p_win"] if emp["p_win"] is not None else (0.44 if usar_vwap else 0.42)
 
     aprobadas = 0
     dias_meta = []
@@ -167,8 +203,13 @@ def monte_carlo_variante(
         for idx_d, n_t in enumerate(conteos, start=1):
             acum = 0.0
             for _ in range(int(n_t)):
-                win = rng.random() < p_win
-                acum += (tp_r if win else -1.0) * r_usd
+                if muestra_r is not None:
+                    r_trade = float(rng.choice(muestra_r))
+                    if usar_vwap and r_trade < 0 and rng.random() < 0.12:
+                        r_trade *= 0.75
+                else:
+                    r_trade = tp_r if (rng.random() < p_win) else -1.0
+                acum += r_trade * r_usd
                 if acum <= freno_usd:
                     acum = freno_usd
                     break
@@ -218,6 +259,11 @@ def main() -> None:
     print(tabla.to_string(index=False))
 
 
+
+    emp = cargar_distribucion_empirica(BASE_DIR)
+    p_base["_empirica"] = emp
+    p_vwap["_empirica"] = emp
+    print(f"Fuente Monte Carlo: {emp['fuente']}")
     mc_tabla = pd.DataFrame([
         monte_carlo_variante(df, p_base, usar_vwap=False, n_sims=500),
         monte_carlo_variante(df, p_vwap, usar_vwap=True, n_sims=500),
