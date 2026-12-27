@@ -1,0 +1,14 @@
+# Catálogo de Estrategias y Simuladores (`~/proyectos`)
+
+Actualizado al 26 de diciembre de 2026. Este índice separa lo que está aprobado para prueba en vivo de lo que sigue en simulación, barrido o referencia histórica.
+
+| Línea / Estrategia | Scripts / Archivos clave | Estado real | Siguiente paso |
+| :--- | :--- | :--- | :--- |
+| **ATR_CVD + EMA 100 (5m)** — `XAUUSDc` (Exness Cent) | `REGLAS_ATR_CVD_EMA100.md`, `bitacora_cent.py`, `calc_lote_xauusdc.py`, `sim_exness_cent_spread.py`, `resim_rr_velas_5m.py`, `test_xau_sesiones.py`, `audit_atr_cvd.py`, `build_cache_5m.py`, `backtest_por_anio.py`, `backtest_ema100_por_anio.py` | **Aprobada para prueba en vivo** | Completar 30 trades reales (`07:00–12:00` NY/Colombia, `spread_r <= 0.10R`, `TP = 2.0R`) |
+| **Lucid 25K (DLL / Turbo / Escalado)** — Cuentas de fondeo | `mc_lucid_25k_dll.py`, `mc_lucid_25k_turbo.py`, `sim_25k_live_payouts.py`, `sim_25k_live_scaled.py` | **Simulación / Monte Carlo** | Consolidar reglas de evaluación, topes diarios y validación en cuenta/simulador objetivo |
+| **EMA / VWAP `09_12` y Riesgo Escalonado** | `filter_ema_vwap_09_12.py`, `mc_cap_09_12.py`, `mc_ema_09_12.py`, `mc_stepped_ema100_09_12.py`, `sim_daily_cap_09_12.py`, `sim_fondeo_09_12.py`, `sweep_ema_09_12.py`, `sim_rr_real.py`, `yearly_ema100.py` | **Auditoría / Barrido** | Cerrar criterios de selección y congelar versión si se promueve |
+| **Exploraciones previas / no portadas** (cruces de EMAs 3/10/20/50/200, M1 `USTECm` + `RSI(14)`, `ORB` `US30`) | Fuera del repo actual / notas previas | **Referencia / Archivo** | No operar en real sin re-auditar costos, spread y muestra |
+
+## Nota de control
+- **Exclusión de CAD:** `01_superficie_csv.py`, `02_tuberia_relleno_csv.py`, `03_visor_corte_canal.py` y `auto_canal_32m_v2.py` pertenecen a topografía y no forman parte del portafolio de trading.
+- **Regla de promoción:** Ninguna línea pasa a "definitiva" sin bitácora cerrada y verificación de `AvgR` y `MaxDD` frente al supuesto de costos.
