@@ -65,6 +65,7 @@ def sim_live_scaled(
                 w = max(0.0, cyc_bal)
                 total_withdrawn += w
                 bal = max(0.0, bal - w)
+            peak = bal
 
         if ok:
             survived += 1
