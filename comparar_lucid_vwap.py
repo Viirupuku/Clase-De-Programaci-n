@@ -264,6 +264,26 @@ def monte_carlo_variante(
         "dd_peor_p50": round(float(np.percentile(dds_peores, 50)), 2),
     }
 
+
+def auditar_bitacora_ejecucion(base_dir: Path) -> None:
+    ruta_csv = base_dir / "bitacora_trades.csv"
+    if not ruta_csv.exists():
+        return
+    df = pd.read_csv(ruta_csv)
+    if df.empty:
+        print("Bitacora real: bitacora_trades.csv sin filas aun.")
+        return
+    spread = pd.to_numeric(df.get("spread_real"), errors="coerce").dropna()
+    res_r = pd.to_numeric(df.get("resultado_r"), errors="coerce").dropna()
+    ventanas = df.get("ventana").astype(str) if "ventana" in df.columns else pd.Series(dtype=str)
+    fuera_ny = int((~ventanas.str.contains("07|08|09|10|11|12", regex=True)).sum()) if len(ventanas) else 0
+    print(
+        f"Bitacora real ({len(df)} trades): "
+        f"spread_medio={spread.mean() if len(spread) else 0:.4f}, "
+        f"r_medio={res_r.mean() if len(res_r) else 0:.4f}, "
+        f"fuera_ventana_ny={fuera_ny}"
+    )
+
 def main() -> None:
     p_base = cargar_perfil("perfil_lucid_25k_aprobado.json")
     p_vwap = cargar_perfil("perfil_lucid_25k_vwap.json")
@@ -293,6 +313,7 @@ def main() -> None:
     print("\nMonte Carlo (500 rutas):")
     print(mc_tabla.to_string(index=False))
 
+    auditar_bitacora_ejecucion(BASE_DIR)
     ex_csv = BASE_DIR / "exness_cent_trades.csv"
     if ex_csv.exists():
         ex = auditar_exness_cent(str(ex_csv))
