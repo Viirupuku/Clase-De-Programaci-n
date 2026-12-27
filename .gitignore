@@ -5,3 +5,4 @@ __pycache__/
 *.pdf
 *.dxf
 *.log
+datos_backtest/

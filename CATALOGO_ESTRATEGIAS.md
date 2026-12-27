@@ -16,3 +16,18 @@ Actualizado al 26 de diciembre de 2026. Este índice separa lo que está aprobad
 ## Hallazgos en `scripts_backtest/` (recuperados)
 - **1H Pullback / VWAP (`US30` y multiactivo):** `bt_pullback_htf_us30.py`, `bt_vwap_test_1h_us30.py`, `barrido_pullback_1h_us30.py`, `bt_multi_asset_1h.py`, `bt_cartera_us30_vwap_xau.py`, `test_vwap.py`, `test_turbo_vwap.py`
 - **Estructura / Tendencia / Micro:** `test_fvg_1h_15m_ustec.py`, `backtest_cent_100usd.py`, `backtest_crt_fvg.py`, `backtest_pullback_ema_rsi.py`, `backtest_trend_15m.py`, `backtest_us30_orb.py`
+
+## SESGO_159_NY (Validada — Auditoria 2020-2026)
+
+* **Estado:** Aceptada / Validada (`audit_159.py`, sin `SL_fallback`)
+* **Scripts:** `~/proyectos/backtest_159_solo.py` | `~/proyectos/audit_159.py`
+* **Reloj y datos:** Velas `5m` en `America/New_York` (DST automático), remuestreadas a `1h`
+* **Reglas de sesgo (`01:00` / `05:00`):**
+  * **LONG:** `Close_05 > High_01` o (`Low_05 < Low_01` y `Close_05 > Low_01`) | Ancla: `min(Low_01, Low_05)`
+  * **SHORT:** `Close_05 < Low_01` o (`High_05 > High_01` y `Close_05 < High_01`) | Ancla: `max(High_01, High_05)`
+* **Ventanas (`5m`):** `07:00-09:00` (sesgo) y `09:00-12:00` si `Close_09 >= Low_05` (LONG) o `Close_09 <= High_05` (SHORT). Máx. 2 trades/día, sin solape
+* **Gestión:** `TP_R = 2.0`, `SL` protegido + medio spread, cierre al final de ventana si no toca `SL`/`TP`
+* **Prioridad:** 1. `USTEC` (`Lucid 25K`, revisar cobertura 2025: 106 trades) | 2. `US30` | 3. `XAUUSD` (`Exness Cent`, bitácora separada) | 4. `US500`
+* **Correlación:** Fraccionar `R` si coinciden índices en la misma ventana NY
+* **Bitácora (`bitacora_cent.py`):** Etiqueta `estrategia=SESGO_159_NY`, `cuenta=EXNESS_CENT|LUCID_25K`, `ventana=07-09|09-12`
+* **Descartados (NO usar):** `SNR` aislado (`5m`), `CRT 1h` y barrido combinado `SNR+CRT+1/5/9` (directo e invertido)
