@@ -34,11 +34,11 @@ def simulate_trade(
     direction: int,
     max_bars: int = 72,
 ) -> float:
-    # direction: 1 = LONG, -1 = SHORT
+    # direction: 1 = LONG (Close >= EMA100), -1 = SHORT (Close < EMA100)
+    end_idx = min(start_idx + max_bars, len(highs))
     if direction == 1:
         sl_price = entry_price - sl_dist
         tp_price = entry_price + sl_dist * tp_r
-        end_idx = min(start_idx + max_bars, len(highs))
         for i in range(start_idx + 1, end_idx):
             if lows[i] <= sl_price:
                 return -1.0
@@ -47,13 +47,12 @@ def simulate_trade(
     else:
         sl_price = entry_price + sl_dist
         tp_price = entry_price - sl_dist * tp_r
-        end_idx = min(start_idx + max_bars, len(highs))
         for i in range(start_idx + 1, end_idx):
             if highs[i] >= sl_price:
                 return -1.0
             if lows[i] <= tp_price:
                 return tp_r
-    return 0.0  # cierre por tiempo sin tocar SL ni TP
+    return 0.0
 
 
 def main() -> None:
@@ -66,6 +65,8 @@ def main() -> None:
     rr_targets = (2.0, 2.5, 3.0, 3.5, 4.0)
     results: dict[float, list[float]] = {rr: [] for rr in rr_targets}
     spread_haircut = 0.10
+    longs = 0
+    shorts = 0
 
     for (sym, year), g in df.groupby(["sym", "year"]):
         c = load_candles(str(sym), int(year))
@@ -80,19 +81,22 @@ def main() -> None:
 
         for op_ts in g["op_ts"]:
             idx = ts_to_idx.get(op_ts)
-            if idx is None or np.isnan(atrs[idx]) or atrs[idx] <= 0:
+            if idx is None or np.isnan(atrs[idx]) or atrs[idx] <= 0 or np.isnan(emas[idx]):
                 continue
-            # Solo trades alineados con EMA 100 (filtro obligatorio)
+
             direction = 1 if closes[idx] >= emas[idx] else -1
-            if direction != 1:
-                continue
+            if direction == 1:
+                longs += 1
+            else:
+                shorts += 1
+
             entry = closes[idx]
-            sl_dist = atrs[idx] * 1.5  # referencia estructural de 1R en 5m
+            sl_dist = atrs[idx] * 1.5
             for rr in rr_targets:
                 r = simulate_trade(highs, lows, idx, entry, sl_dist, rr, direction)
                 results[rr].append(r - spread_haircut)
 
-    print("=== RE-SIMULACION EN VELAS 5M | ATR_CVD + EMA>=100 (SL=1.5*ATR, Spread=0.10R) ===")
+    print(f"=== RE-SIMULACION 5M (LONG+SHORT | Spread=0.10R) | Longs={longs} Shorts={shorts} ===")
     print(f"{'TP':<8} {'Trades':>6} {'Win%':>6} {'SumR':>8} {'AvgR':>8} {'MaxDD':>8}")
     print("-" * 50)
     for rr in rr_targets:
