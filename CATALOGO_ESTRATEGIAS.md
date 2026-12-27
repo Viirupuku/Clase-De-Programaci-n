@@ -31,3 +31,12 @@ Actualizado al 26 de diciembre de 2026. Este índice separa lo que está aprobad
 * **Correlación:** Fraccionar `R` si coinciden índices en la misma ventana NY
 * **Bitácora (`bitacora_cent.py`):** Etiqueta `estrategia=SESGO_159_NY`, `cuenta=EXNESS_CENT|LUCID_25K`, `ventana=07-09|09-12`
 * **Descartados (NO usar):** `SNR` aislado (`5m`), `CRT 1h` y barrido combinado `SNR+CRT+1/5/9` (directo e invertido)
+
+## SESGO_159_ASIA (Variante secundaria — Auditoria 2020-2026)
+
+* **Estado:** Secundaria / Complementaria (`audit_159_asia.py`, sin `SL_fallback`)
+* **Scripts:** `~/proyectos/audit_159_asia.py` | Exploratorio: `~/proyectos/test_sesiones_159.py`
+* **Reloj y anclas:** `America/New_York`, velas `19:00` (dia previo) y `23:00`, filtro `03:00`, ventanas `5m` `01:00-03:00` y `03:00-06:00` (`TP_R = 2.0`, max. 2 trades/sesion, sin solape)
+* **Activos aprobados:** `USTEC` (`+0.049R` 1x / `+0.030R` 3x, `MaxDD -12.55R`, revisar 2025: 86 trades) y `US30` (`+0.044R` 1x / `+0.030R` 3x, `MaxDD -13.35R`)
+* **Restricciones:** `XAUUSD` queda plano a `3x` spread (`-0.000R`, `MaxDD -27.01R`) y `US500` pasa a negativo (`-0.011R` 3x, anos negativos 2021 y 2026); no priorizar en sesgo asiatico
+* **Bitacora:** Etiqueta separada `estrategia=SESGO_159_ASIA`, fraccionar `R` respecto a `SESGO_159_NY`
