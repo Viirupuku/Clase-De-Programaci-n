@@ -92,8 +92,9 @@ def main() -> None:
     scenarios = [
         ("BASE 09-12", base_r, 0.0025),
         (f"EMA>={args.ema}", ema_r, 0.0025),
+        (f"EMA>={args.ema}", ema_r, 0.0028),
+        (f"EMA>={args.ema}", ema_r, 0.0030),
         (f"EMA>={args.ema}", ema_r, 0.0035),
-        (f"EMA>={args.ema}", ema_r, 0.0050),
     ]
 
     for label, arr, risk in scenarios:
