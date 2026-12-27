@@ -126,31 +126,42 @@ def cargar_distribucion_empirica(base_dir: Path) -> dict:
         return {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
 
     aud = pd.read_csv(aud_csv)
-    cols = {c.lower(): c for c in aud.columns}
-    col_r = cols.get("r_neto") or cols.get("resultado_r") or cols.get("r") or cols.get("pnl_r")
+    cols = {c.lower().strip(): c for c in aud.columns}
+    col_r = (
+        cols.get("r_dia_con_freno")
+        or cols.get("r_dia_sin_freno")
+        or cols.get("r_neto")
+        or cols.get("resultado_r")
+        or cols.get("r")
+        or cols.get("pnl_r")
+    )
     col_fecha = cols.get("fecha_ny") or cols.get("fecha") or cols.get("date")
+    col_trades = cols.get("trades_tomados") or cols.get("trades")
 
     if not col_r:
         return {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
 
     valores_r = pd.to_numeric(aud[col_r], errors="coerce").dropna().to_numpy(dtype=float)
-    if len(valores_r) < 10:
+    if len(valores_r) < 5:
         return {"fuente": "sintetica", "p_win": None, "muestra_r": None, "conteos_dias": None}
 
     p_win = float(np.mean(valores_r > 0))
     conteos_dias = None
-    if col_fecha:
+    if col_trades:
+        t = pd.to_numeric(aud[col_trades], errors="coerce").dropna().clip(lower=1, upper=6).to_numpy(dtype=int)
+        if len(t) >= 5:
+            conteos_dias = t
+    elif col_fecha:
         g = aud.groupby(col_fecha)[col_r].count().clip(lower=1, upper=6).to_numpy(dtype=int)
         if len(g) >= 5:
             conteos_dias = g
 
     return {
-        "fuente": "auditoria_lucid_2r.csv",
+        "fuente": f"auditoria_lucid_2r.csv ({col_r})",
         "p_win": p_win,
         "muestra_r": valores_r,
         "conteos_dias": conteos_dias,
     }
-
 def monte_carlo_variante(
     df: pd.DataFrame,
     perfil: dict,
