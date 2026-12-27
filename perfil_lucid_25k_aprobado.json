@@ -1,0 +1,13 @@
+{
+  "cuenta": "Lucid Trading 25K Flex",
+  "fase_inicial": "25K FLEX EVAL",
+  "r_usd": 75.0,
+  "tp_r": 2.0,
+  "freno_diario_r": -1.5,
+  "freno_diario_usd": -112.5,
+  "tope_consistencia_usd": 300.0,
+  "min_trades_filtro": 2,
+  "comision_estimada_r_dia": 0.05,
+  "max_contratos_micros": 20,
+  "base_paralela": "Exness Cent (100 USD / 10000 USC, 1R=200 USC, corte -4R)"
+}
