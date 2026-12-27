@@ -1,0 +1,19 @@
+{
+  "variante": "ATR_CVD_EMA100 + SESGO_159_NY + VWAP",
+  "cuenta": "Lucid Trading 25K Flex",
+  "r_usd": 75.0,
+  "tp_r": 2.0,
+  "freno_diario_r": -1.5,
+  "freno_diario_usd": -112.5,
+  "tope_consistencia_usd": 300.0,
+  "min_trades_filtro": 2,
+  "comision_estimada_r_dia": 0.05,
+  "max_contratos_micros": 20,
+  "vwap": {
+    "activo": true,
+    "anclaje": "sesion_ny",
+    "regla_long": "close > vwap",
+    "regla_short": "close < vwap",
+    "filtro_sobreextension_atr": 2.5
+  }
+}
