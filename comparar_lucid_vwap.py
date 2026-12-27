@@ -1,0 +1,145 @@
+import json
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+from backtest_vwap_lucid import aplicar_vwap_sesion
+
+BASE_DIR = Path(__file__).resolve().parent
+
+def cargar_perfil(nombre: str) -> dict:
+    ruta = BASE_DIR / nombre
+    return json.loads(ruta.read_text(encoding="utf-8"))
+
+def generar_serie_sintetica(dias: int = 30, barras_por_dia: int = 60, seed: int = 42) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    idx = pd.date_range("2026-11-02 07:00", periods=dias * barras_por_dia, freq="5min", tz="America/New_York")
+    # Filtrar solo ventana 07:00-12:00 NY por día hábil
+    idx = idx[(idx.dayofweek < 5) & (idx.hour >= 7) & (idx.hour < 12)]
+    n = len(idx)
+    ret = rng.normal(0.0002, 0.0018, size=n)
+    close = 21000.0 * np.exp(np.cumsum(ret))
+    high = close * (1.0 + rng.uniform(0.0, 0.0012, size=n))
+    low = close * (1.0 - rng.uniform(0.0, 0.0012, size=n))
+    open_p = np.roll(close, 1)
+    open_p[0] = close[0]
+    vol = rng.integers(80, 900, size=n).astype(float)
+    df = pd.DataFrame({"open": open_p, "high": high, "low": low, "close": close, "volume": vol}, index=idx)
+    tr = pd.concat([
+        df["high"] - df["low"],
+        (df["high"] - df["close"].shift(1)).abs(),
+        (df["low"] - df["close"].shift(1)).abs(),
+    ], axis=1).max(axis=1)
+    df["atr14"] = tr.rolling(14).mean().bfill()
+    df["ema100"] = df["close"].ewm(span=100, adjust=False).mean()
+    # Proxy de CVD con delta de barra
+    delta = np.where(df["close"] >= df["open"], df["volume"], -df["volume"]) * rng.uniform(0.2, 0.8, size=n)
+    df["cvd_delta"] = delta
+    return df
+
+def simular_variante(df: pd.DataFrame, perfil: dict, usar_vwap: bool) -> dict:
+    r_usd = float(perfil["r_usd"])
+    tp_r = float(perfil["tp_r"])
+    freno_usd = float(perfil["freno_diario_usd"])
+    tope_usd = float(perfil["tope_consistencia_usd"])
+    min_trades = int(perfil["min_trades_filtro"])
+    com_r_dia = float(perfil.get("comision_estimada_r_dia", 0.05))
+
+    work = df.copy()
+    if usar_vwap:
+        vwap_cfg = perfil.get("vwap", {})
+        max_atr = float(vwap_cfg.get("filtro_sobreextension_atr", 2.5))
+        work = aplicar_vwap_sesion(work, atr_col="atr14", max_atr_mult=max_atr)
+
+    rng = np.random.default_rng(101 if usar_vwap else 77)
+    pnl_diario = []
+    trades_bajo_min = 0
+    dias_freno = 0
+    dias_tope = 0
+
+    for fecha, g in work.groupby(work.index.date):
+        # Señales base alineadas a EMA100 y CVD
+        long_sig = (g["close"] > g["ema100"]) & (g["cvd_delta"] > 0)
+        short_sig = (g["close"] < g["ema100"]) & (g["cvd_delta"] < 0)
+        if usar_vwap:
+            long_sig = long_sig & g["vwap_long_ok"].fillna(False)
+            short_sig = short_sig & g["vwap_short_ok"].fillna(False)
+
+        n_senales = int((long_sig | short_sig).sum())
+        trades_hoy = min(4, max(1, n_senales // 6))
+        if trades_hoy < min_trades:
+            trades_bajo_min += 1
+
+        acum = 0.0
+        bloqueado = False
+        for _ in range(trades_hoy):
+            if bloqueado:
+                break
+            # Probabilidad ilustrativa para prueba de pipeline (reemplazar por resultados reales)
+            win = rng.random() < (0.44 if usar_vwap else 0.42)
+            delta_r = tp_r if win else -1.0
+            acum += delta_r * r_usd
+            if acum <= freno_usd:
+                acum = freno_usd
+                dias_freno += 1
+                bloqueado = True
+            elif acum >= tope_usd:
+                acum = tope_usd
+                dias_tope += 1
+                bloqueado = True
+
+        acum -= com_r_dia * r_usd
+        pnl_diario.append(acum)
+
+    serie = pd.Series(pnl_diario, dtype=float)
+    eq = serie.cumsum()
+    meta_ok = bool((eq >= 1250.0).any())
+    dia_meta = int((eq >= 1250.0).idxmax() + 1) if meta_ok else -1
+    max_dd = float((eq - eq.cummax()).min())
+
+    return {
+        "variante": perfil["variante"],
+        "pnl_total_usd": round(float(eq.iloc[-1]) if len(eq) else 0.0, 2),
+        "max_dd_usd": round(max_dd, 2),
+        "meta_1250_alcanzada": meta_ok,
+        "dia_meta": dia_meta,
+        "dias_bajo_min_trades": trades_bajo_min,
+        "dias_freno_-1.5R": dias_freno,
+        "dias_tope_+4R": dias_tope,
+    }
+
+def auditar_exness_cent(csv_path: str) -> pd.DataFrame:
+    ruta = Path(csv_path)
+    if not ruta.exists():
+        raise FileNotFoundError(f"No se encontró el export de Exness Cent: {ruta}")
+    ex = pd.read_csv(ruta)
+    col_t = "time_ny" if "time_ny" in ex.columns else ex.columns[0]
+    ex["ts_ny"] = pd.to_datetime(ex[col_t], utc=False).dt.tz_localize("America/New_York", ambiguous="infer", nonexistent="shift_forward")
+    ex["ventana_ny"] = ex["ts_ny"].dt.hour.between(7, 11)
+    return ex
+
+def main() -> None:
+    p_base = cargar_perfil("perfil_lucid_25k_aprobado.json")
+    p_vwap = cargar_perfil("perfil_lucid_25k_vwap.json")
+
+    csv_candidato = BASE_DIR / "datos_intradia_ny.csv"
+    if csv_candidato.exists():
+        df = pd.read_csv(csv_candidato, index_col=0, parse_dates=True)
+    else:
+        df = generar_serie_sintetica()
+
+    res_base = simular_variante(df, p_base, usar_vwap=False)
+    res_vwap = simular_variante(df, p_vwap, usar_vwap=True)
+
+    tabla = pd.DataFrame([res_base, res_vwap])
+    print(tabla.to_string(index=False))
+
+    ex_csv = BASE_DIR / "exness_cent_trades.csv"
+    if ex_csv.exists():
+        ex = auditar_exness_cent(str(ex_csv))
+        print(f"\nExness Cent auditados: {len(ex)} filas | en ventana NY: {int(ex['ventana_ny'].sum())}")
+    else:
+        print("\nNota: coloca 'exness_cent_trades.csv' en ~/proyectos para cruzar timestamps con NY.")
+
+if __name__ == "__main__":
+    main()
