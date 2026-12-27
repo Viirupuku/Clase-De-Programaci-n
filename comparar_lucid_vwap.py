@@ -118,6 +118,89 @@ def auditar_exness_cent(csv_path: str) -> pd.DataFrame:
     ex["ventana_ny"] = ex["ts_ny"].dt.hour.between(7, 11)
     return ex
 
+
+def monte_carlo_variante(
+    df: pd.DataFrame,
+    perfil: dict,
+    usar_vwap: bool,
+    n_sims: int = 500,
+    seed_base: int = 1000,
+) -> dict:
+    r_usd = float(perfil.get("r_usd", perfil.get("risk_usd", 75.0)))
+    tp_r = float(perfil.get("tp_r", perfil.get("target_r", 2.0)))
+    freno_usd = float(perfil.get("freno_diario_usd", perfil.get("daily_loss_limit_usd", -112.5)))
+    tope_usd = float(perfil.get("tope_consistencia_usd", perfil.get("daily_profit_cap_usd", 300.0)))
+    min_trades = int(perfil.get("min_trades_filtro", perfil.get("min_trades", 2)))
+    com_r_dia = float(perfil.get("comision_estimada_r_dia", 0.05))
+
+    work = df.copy()
+    if usar_vwap:
+        vwap_cfg = perfil.get("vwap", {})
+        max_atr = float(vwap_cfg.get("filtro_sobreextension_atr", 2.5))
+        work = aplicar_vwap_sesion(work, atr_col="atr14", max_atr_mult=max_atr)
+
+    conteos_diarios = []
+    for _, g in work.groupby(work.index.date):
+        long_sig = (g["close"] > g["ema100"]) & (g["cvd_delta"] > 0)
+        short_sig = (g["close"] < g["ema100"]) & (g["cvd_delta"] < 0)
+        if usar_vwap:
+            long_sig = long_sig & g["vwap_long_ok"].fillna(False)
+            short_sig = short_sig & g["vwap_short_ok"].fillna(False)
+        n_senales = int((long_sig | short_sig).sum())
+        conteos_diarios.append(min(4, max(1, n_senales // 6)))
+
+    conteos = np.array(conteos_diarios if conteos_diarios else [2] * 30, dtype=int)
+    p_win = 0.44 if usar_vwap else 0.42
+
+    aprobadas = 0
+    dias_meta = []
+    pnls_finales = []
+    dds_peores = []
+
+    for s in range(n_sims):
+        rng = np.random.default_rng(seed_base + s + (10000 if usar_vwap else 0))
+        eq = 0.0
+        peak = 0.0
+        worst_dd = 0.0
+        alcanzo = False
+
+        for idx_d, n_t in enumerate(conteos, start=1):
+            acum = 0.0
+            for _ in range(int(n_t)):
+                win = rng.random() < p_win
+                acum += (tp_r if win else -1.0) * r_usd
+                if acum <= freno_usd:
+                    acum = freno_usd
+                    break
+                if acum >= tope_usd:
+                    acum = tope_usd
+                    break
+            acum -= com_r_dia * r_usd
+            eq += acum
+            if eq > peak:
+                peak = eq
+            dd = eq - peak
+            if dd < worst_dd:
+                worst_dd = dd
+            if not alcanzo and eq >= 1250.0:
+                alcanzo = True
+                dias_meta.append(idx_d)
+
+        if alcanzo:
+            aprobadas += 1
+        pnls_finales.append(eq)
+        dds_peores.append(worst_dd)
+
+    return {
+        "variante": perfil.get("variante", "Base_SESGO_ATR_sin_VWAP"),
+        "sims": n_sims,
+        "pass_rate_pct": round(100.0 * aprobadas / n_sims, 1),
+        "mediana_dias_meta": round(float(np.median(dias_meta)), 1) if dias_meta else -1.0,
+        "pnl_p50": round(float(np.percentile(pnls_finales, 50)), 2),
+        "pnl_p10": round(float(np.percentile(pnls_finales, 10)), 2),
+        "dd_peor_p50": round(float(np.percentile(dds_peores, 50)), 2),
+    }
+
 def main() -> None:
     p_base = cargar_perfil("perfil_lucid_25k_aprobado.json")
     p_vwap = cargar_perfil("perfil_lucid_25k_vwap.json")
@@ -133,6 +216,14 @@ def main() -> None:
 
     tabla = pd.DataFrame([res_base, res_vwap])
     print(tabla.to_string(index=False))
+
+
+    mc_tabla = pd.DataFrame([
+        monte_carlo_variante(df, p_base, usar_vwap=False, n_sims=500),
+        monte_carlo_variante(df, p_vwap, usar_vwap=True, n_sims=500),
+    ])
+    print("\nMonte Carlo (500 rutas):")
+    print(mc_tabla.to_string(index=False))
 
     ex_csv = BASE_DIR / "exness_cent_trades.csv"
     if ex_csv.exists():
