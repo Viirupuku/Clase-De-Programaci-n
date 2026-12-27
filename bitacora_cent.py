@@ -1,115 +1,175 @@
+import argparse
 import csv
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-LOG_PATH = Path.home() / "proyectos" / "bitacora_xauusdc_30.csv"
 TZ_NY = ZoneInfo("America/New_York")
+BASE_DIR = Path.home() / "proyectos"
+CSV_PATH = BASE_DIR / "bitacora_trades.csv"
 
-FIELDS = [
+FIELDNAMES = [
     "timestamp_ny",
-    "sesion",
+    "fecha_ny",
+    "cuenta",
+    "estrategia",
+    "activo",
+    "ventana",
     "lado",
-    "sl_usd",
-    "spread_usd",
-    "spread_r",
-    "lote_cent",
-    "tp_r",
+    "r_riesgo_usd",
     "resultado_r",
-    "resultado_usd",
-    "nota",
+    "pnl_usd",
+    "spread_real",
+    "notas",
 ]
 
-
-def clasificar_sesion(dt_ny: datetime) -> str:
-    h = dt_ny.hour
-    if 7 <= h < 9:
-        return "Londres_Pre"
-    if 9 <= h < 12:
-        return "NY_AM"
-    if 12 <= h < 17:
-        return "NY_PM"
-    return "Fuera_Ventana"
+VALID_CUENTAS = {"EXNESS_CENT", "LUCID_25K"}
+VALID_ESTRATEGIAS = {"SESGO_159_NY", "SESGO_159_ASIA"}
+VALID_LADOS = {"LONG", "SHORT"}
+MAX_TRADES_DIA_CUENTA = 2
 
 
-def registrar_trade() -> None:
+def ensure_csv():
+    BASE_DIR.mkdir(parents=True, exist_ok=True)
+    if not CSV_PATH.exists():
+        with CSV_PATH.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+            writer.writeheader()
+
+
+def load_rows():
+    ensure_csv()
+    with CSV_PATH.open("r", newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def warn_rules(cuenta, estrategia, activo, fecha_ny, rows):
+    mismo_dia = [
+        r for r in rows
+        if r["cuenta"] == cuenta and r["fecha_ny"] == fecha_ny
+    ]
+    if len(mismo_dia) >= MAX_TRADES_DIA_CUENTA:
+        print(
+            f"[AVISO] Ya tienes {len(mismo_dia)} trades en {cuenta} el {fecha_ny} "
+            f"(tope recomendado: {MAX_TRADES_DIA_CUENTA}/dia)."
+        )
+    if estrategia == "SESGO_159_ASIA" and activo in {"XAUUSD", "US500"}:
+        print(
+            f"[AVISO] {activo} en SESGO_159_ASIA no paso 3x spread en auditoria; "
+            "usa fraccion minima o evita."
+        )
+    if cuenta == "EXNESS_CENT" and activo != "XAUUSD":
+        print(
+            f"[AVISO] En EXNESS_CENT la bitacora prioriza XAUUSD; revisa si {activo} "
+            "corresponde a LUCID_25K."
+        )
+
+
+def cmd_add(args):
+    cuenta = args.cuenta.upper()
+    estrategia = args.estrategia.upper()
+    activo = args.activo.upper()
+    lado = args.lado.upper()
+
+    if cuenta not in VALID_CUENTAS:
+        raise SystemExit(f"Cuenta invalida: {cuenta}. Usa {sorted(VALID_CUENTAS)}")
+    if estrategia not in VALID_ESTRATEGIAS:
+        raise SystemExit(f"Estrategia invalida: {estrategia}. Usa {sorted(VALID_ESTRATEGIAS)}")
+    if lado not in VALID_LADOS:
+        raise SystemExit(f"Lado invalido: {lado}. Usa LONG o SHORT")
+
     now_ny = datetime.now(TZ_NY)
-    sesion_def = clasificar_sesion(now_ny)
+    fecha_ny = args.fecha or now_ny.strftime("%Y-%m-%d")
+    ts_ny = args.ts or now_ny.strftime("%Y-%m-%d %H:%M:%S %Z")
 
-    print(f"Hora NY actual: {now_ny.strftime('%Y-%m-%d %H:%M')} | Sesion detectada: {sesion_def}")
-    sesion = input(f"Sesion [{sesion_def}]: ").strip() or sesion_def
-    lado = (input("Lado (LONG/SHORT): ").strip().upper() or "LONG")
-    sl_usd = float(input("SL distancia en USD (ej. 3.50): "))
-    spread_usd = float(input("Spread actual en USD (ej. 0.30): "))
-    lote_cent = float(input("Lote Cent ejecutado (ej. 0.57): "))
-    tp_r = float(input("TP objetivo en R [2.0]: ") or "2.0")
-    resultado_r = float(input("Resultado neto en R (ej. 2.0, -1.0, 0.0): "))
-    nota = input("Nota breve (opcional): ").strip()
+    rows = load_rows()
+    warn_rules(cuenta, estrategia, activo, fecha_ny, rows)
 
-    riesgo_usd = 2.0  # 1R = 2% de $100 USD
-    spread_r = spread_usd / sl_usd if sl_usd else 0.0
-    resultado_usd = resultado_r * riesgo_usd
+    r_usd = float(args.r_usd)
+    res_r = float(args.resultado_r)
+    pnl_usd = round(r_usd * res_r, 4)
 
-    existe = LOG_PATH.exists()
-    with LOG_PATH.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        if not existe:
-            w.writeheader()
-        w.writerow({
-            "timestamp_ny": now_ny.strftime("%Y-%m-%d %H:%M:%S"),
-            "sesion": sesion,
-            "lado": lado,
-            "sl_usd": f"{sl_usd:.2f}",
-            "spread_usd": f"{spread_usd:.2f}",
-            "spread_r": f"{spread_r:.3f}",
-            "lote_cent": f"{lote_cent:.2f}",
-            "tp_r": f"{tp_r:.1f}",
-            "resultado_r": f"{resultado_r:+.2f}",
-            "resultado_usd": f"{resultado_usd:+.2f}",
-            "nota": nota,
-        })
-    print(f"Guardado en {LOG_PATH}")
+    new_row = {
+        "timestamp_ny": ts_ny,
+        "fecha_ny": fecha_ny,
+        "cuenta": cuenta,
+        "estrategia": estrategia,
+        "activo": activo,
+        "ventana": args.ventana,
+        "lado": lado,
+        "r_riesgo_usd": f"{r_usd:.2f}",
+        "resultado_r": f"{res_r:+.2f}",
+        "pnl_usd": f"{pnl_usd:+.2f}",
+        "spread_real": "" if args.spread is None else f"{float(args.spread):.2f}",
+        "notas": args.notas or "",
+    }
+
+    with CSV_PATH.open("a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+        writer.writerow(new_row)
+
+    print(
+        f"[OK] {fecha_ny} | {cuenta} | {estrategia} | {activo} | "
+        f"{lado} | {res_r:+.2f}R ({pnl_usd:+.2f} USD)"
+    )
 
 
-def resumir() -> None:
-    if not LOG_PATH.exists():
-        print("Aun no hay operaciones registradas.")
+def cmd_summary(args):
+    rows = load_rows()
+    if args.cuenta:
+        rows = [r for r in rows if r["cuenta"] == args.cuenta.upper()]
+    if not rows:
+        print("Sin operaciones registradas todavia.")
         return
 
-    with LOG_PATH.open("r", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-
-    n = len(rows)
-    rs = [float(r["resultado_r"]) for r in rows]
-    usds = [float(r["resultado_usd"]) for r in rows]
-    sprs = [float(r["spread_r"]) for r in rows]
-
-    eq = 0.0
-    peak = 0.0
-    max_dd = 0.0
-    for val in rs:
-        eq += val
-        peak = max(peak, eq)
-        max_dd = min(max_dd, eq - peak)
-
-    wins = sum(1 for x in rs if x > 0)
-    print(f"\n=== RESUMEN BITACORA ({n}/30 trades) ===")
-    print(f"Win%: {wins/n*100:.1f}% | SumR: {sum(rs):+.2f}R | AvgR: {sum(rs)/n:+.3f}R")
-    print(f"PNL USD: {sum(usds):+.2f} | MaxDD: {max_dd:+.2f}R | SpreadR prom: {sum(sprs)/n:.3f}R")
-
-    por_sesion: dict[str, list[float]] = {}
+    grupos = {}
     for r in rows:
-        por_sesion.setdefault(r["sesion"], []).append(float(r["resultado_r"]))
+        key = (r["cuenta"], r["estrategia"], r["activo"])
+        g = grupos.setdefault(key, {"n": 0, "wins": 0, "sum_r": 0.0, "pnl": 0.0})
+        res_r = float(r["resultado_r"])
+        pnl = float(r["pnl_usd"])
+        g["n"] += 1
+        g["wins"] += 1 if res_r > 0 else 0
+        g["sum_r"] += res_r
+        g["pnl"] += pnl
 
-    for s, vals in sorted(por_sesion.items()):
-        w = sum(1 for x in vals if x > 0)
-        print(f"  {s:<12s} | n={len(vals):2d} | WR={w/len(vals)*100:5.1f}% | SumR={sum(vals):+6.2f} | AvgR={sum(vals)/len(vals):+.3f}")
+    print(f"Total trades: {len(rows)} | Archivo: {CSV_PATH}")
+    for (cuenta, est, act), g in sorted(grupos.items()):
+        wr = (g["wins"] / g["n"]) * 100
+        exp_r = g["sum_r"] / g["n"]
+        print(
+            f"  {cuenta:11s} | {est:14s} | {act:6s} | "
+            f"N={g['n']:3d} | Win%={wr:5.1f}% | Exp={exp_r:+.3f}R | "
+            f"Total={g['sum_r']:+6.2f}R | PnL={g['pnl']:+7.2f} USD"
+        )
+
+
+def build_parser():
+    p = argparse.ArgumentParser(description="Bitacora separada para Exness Cent y Lucid 25K.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    add_p = sub.add_parser("add", help="Registrar una operacion")
+    add_p.add_argument("--cuenta", required=True, help="EXNESS_CENT o LUCID_25K")
+    add_p.add_argument("--estrategia", required=True, help="SESGO_159_NY o SESGO_159_ASIA")
+    add_p.add_argument("--activo", required=True, help="XAUUSD, USTEC, US30, US500")
+    add_p.add_argument("--ventana", default="07-09", help="Ej: 07-09, 09-12, 01-03, 03-06")
+    add_p.add_argument("--lado", required=True, help="LONG o SHORT")
+    add_p.add_argument("--r-usd", required=True, help="Valor de 1R en USD (ej. 1.00 en Cent)")
+    add_p.add_argument("--resultado-r", required=True, help="Resultado en R (ej. 2.0, -1.0, 0.4)")
+    add_p.add_argument("--spread", default=None, help="Spread observado en vivo")
+    add_p.add_argument("--fecha", default=None, help="YYYY-MM-DD (opcional)")
+    add_p.add_argument("--ts", default=None, help="Timestamp NY opcional")
+    add_p.add_argument("--notas", default="", help="Nota breve")
+    add_p.set_defaults(func=cmd_add)
+
+    sum_p = sub.add_parser("summary", help="Resumen por cuenta, estrategia y activo")
+    sum_p.add_argument("--cuenta", default=None, help="Filtrar por EXNESS_CENT o LUCID_25K")
+    sum_p.set_defaults(func=cmd_summary)
+
+    return p
 
 
 if __name__ == "__main__":
-    import sys
-    if len(sys.argv) > 1 and sys.argv[1] == "resumen":
-        resumir()
-    else:
-        registrar_trade()
-        resumir()
+    parser = build_parser()
+    args = parser.parse_args()
+    args.func(args)
