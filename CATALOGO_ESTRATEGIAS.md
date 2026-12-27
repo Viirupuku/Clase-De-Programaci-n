@@ -12,3 +12,7 @@ Actualizado al 26 de diciembre de 2026. Este índice separa lo que está aprobad
 ## Nota de control
 - **Exclusión de CAD:** `01_superficie_csv.py`, `02_tuberia_relleno_csv.py`, `03_visor_corte_canal.py` y `auto_canal_32m_v2.py` pertenecen a topografía y no forman parte del portafolio de trading.
 - **Regla de promoción:** Ninguna línea pasa a "definitiva" sin bitácora cerrada y verificación de `AvgR` y `MaxDD` frente al supuesto de costos.
+
+## Hallazgos en `scripts_backtest/` (recuperados)
+- **1H Pullback / VWAP (`US30` y multiactivo):** `bt_pullback_htf_us30.py`, `bt_vwap_test_1h_us30.py`, `barrido_pullback_1h_us30.py`, `bt_multi_asset_1h.py`, `bt_cartera_us30_vwap_xau.py`, `test_vwap.py`, `test_turbo_vwap.py`
+- **Estructura / Tendencia / Micro:** `test_fvg_1h_15m_ustec.py`, `backtest_cent_100usd.py`, `backtest_crt_fvg.py`, `backtest_pullback_ema_rsi.py`, `backtest_trend_15m.py`, `backtest_us30_orb.py`
