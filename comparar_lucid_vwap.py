@@ -211,22 +211,29 @@ def monte_carlo_variante(
         worst_dd = 0.0
         alcanzo = False
 
-        for idx_d, n_t in enumerate(conteos, start=1):
-            acum = 0.0
-            for _ in range(int(n_t)):
-                if muestra_r is not None:
-                    r_trade = float(rng.choice(muestra_r))
-                    if usar_vwap and r_trade < 0 and rng.random() < 0.12:
-                        r_trade *= 0.75
-                else:
+        n_dias = len(conteos)
+        for idx_d in range(1, n_dias + 1):
+            if muestra_r is not None:
+                r_dia = float(rng.choice(muestra_r))
+                if usar_vwap and r_dia < 0 and rng.random() < 0.12:
+                    r_dia *= 0.75
+                acum = r_dia * r_usd
+            else:
+                n_t = int(conteos[idx_d - 1])
+                acum = 0.0
+                for _ in range(n_t):
                     r_trade = tp_r if (rng.random() < p_win) else -1.0
-                acum += r_trade * r_usd
-                if acum <= freno_usd:
-                    acum = freno_usd
-                    break
-                if acum >= tope_usd:
-                    acum = tope_usd
-                    break
+                    acum += r_trade * r_usd
+                    if acum <= freno_usd:
+                        acum = freno_usd
+                        break
+                    if acum >= tope_usd:
+                        acum = tope_usd
+                        break
+            if acum <= freno_usd:
+                acum = freno_usd
+            elif acum >= tope_usd:
+                acum = tope_usd
             acum -= com_r_dia * r_usd
             eq += acum
             if eq > peak:
