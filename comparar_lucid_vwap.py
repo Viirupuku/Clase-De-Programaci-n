@@ -15,7 +15,7 @@ def generar_serie_sintetica(dias: int = 30, barras_por_dia: int = 60, seed: int 
     rng = np.random.default_rng(seed)
     idx = pd.date_range("2026-11-02 07:00", periods=dias * barras_por_dia, freq="5min", tz="America/New_York")
     # Filtrar solo ventana 07:00-12:00 NY por día hábil
-    idx = idx[(idx.dayofweek < 5) & (idx.hour >= 7) & (idx.hour < 12)]
+    idx = idx[(idx.day_of_week < 5) & (idx.hour >= 7) & (idx.hour < 12)]
     n = len(idx)
     ret = rng.normal(0.0002, 0.0018, size=n)
     close = 21000.0 * np.exp(np.cumsum(ret))
@@ -38,11 +38,11 @@ def generar_serie_sintetica(dias: int = 30, barras_por_dia: int = 60, seed: int 
     return df
 
 def simular_variante(df: pd.DataFrame, perfil: dict, usar_vwap: bool) -> dict:
-    r_usd = float(perfil["r_usd"])
-    tp_r = float(perfil["tp_r"])
-    freno_usd = float(perfil["freno_diario_usd"])
-    tope_usd = float(perfil["tope_consistencia_usd"])
-    min_trades = int(perfil["min_trades_filtro"])
+    r_usd = float(perfil.get("r_usd", perfil.get("risk_usd", 75.0)))
+    tp_r = float(perfil.get("tp_r", perfil.get("target_r", 2.0)))
+    freno_usd = float(perfil.get("freno_diario_usd", perfil.get("daily_loss_limit_usd", -112.5)))
+    tope_usd = float(perfil.get("tope_consistencia_usd", perfil.get("daily_profit_cap_usd", 300.0)))
+    min_trades = int(perfil.get("min_trades_filtro", perfil.get("min_trades", 2)))
     com_r_dia = float(perfil.get("comision_estimada_r_dia", 0.05))
 
     work = df.copy()
@@ -98,7 +98,7 @@ def simular_variante(df: pd.DataFrame, perfil: dict, usar_vwap: bool) -> dict:
     max_dd = float((eq - eq.cummax()).min())
 
     return {
-        "variante": perfil["variante"],
+        "variante": perfil.get("variante", "Base_SESGO_ATR_sin_VWAP"),
         "pnl_total_usd": round(float(eq.iloc[-1]) if len(eq) else 0.0, 2),
         "max_dd_usd": round(max_dd, 2),
         "meta_1250_alcanzada": meta_ok,
