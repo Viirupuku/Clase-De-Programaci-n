@@ -27,3 +27,7 @@
 - `test_rr_ustec.py`
 - `test_spread_ustec.py`
 - `test_us30_xauusd_spread.py`
+
+## Auditoría de rachas — Portafolio USTEC + US30 (2020–2026)
+- **SUMA (1.0 + 1.0):** racha máxima de 6 días rojos, peor racha `-13.66 R`, peor ventana de 5 días `-11.39 R`, peor día combinado `-2.33 R`.
+- **50/50 (0.5 + 0.5):** racha máxima de 6 días rojos, peor racha `-6.83 R`, peor ventana de 5 días `-5.69 R`, `dd_R` `10.42 R`.
