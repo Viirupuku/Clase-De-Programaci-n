@@ -40,3 +40,11 @@ Actualizado al 26 de diciembre de 2026. Este índice separa lo que está aprobad
 * **Activos aprobados:** `USTEC` (`+0.049R` 1x / `+0.030R` 3x, `MaxDD -12.55R`, revisar 2025: 86 trades) y `US30` (`+0.044R` 1x / `+0.030R` 3x, `MaxDD -13.35R`)
 * **Restricciones:** `XAUUSD` queda plano a `3x` spread (`-0.000R`, `MaxDD -27.01R`) y `US500` pasa a negativo (`-0.011R` 3x, anos negativos 2021 y 2026); no priorizar en sesgo asiatico
 * **Bitacora:** Etiqueta separada `estrategia=SESGO_159_ASIA`, fraccionar `R` respecto a `SESGO_159_NY`
+
+## XUUSCH:930 RR-1:3
+- **Tipo:** ORB `09:30–09:35 America/New_York` (`close_break`, `m2=False`), RR **1:3**.
+- **Documentación:** `REGLAS_XUUSCH_930_RR_1_3.md`
+- **Resumen 2020–2026 (`Spread` real):**
+  - `USTEC`: `+1415.00 R` | DD `12.62 R` | Ratio `112.1` | WR `48.8%` (`n=1577`)
+  - `US30`: `+1401.92 R` | DD `10.49 R` | Ratio `133.6` | WR `47.5%` (`n=1621`)
+  - `XAUUSD`: `+993.37 R` | DD `21.50 R` | Ratio `46.2` | WR `41.0%` (`n=1675`)
